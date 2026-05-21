@@ -1,0 +1,106 @@
+services:
+  headscale:
+    image: "headscale/headscale:v0.27.1"
+    container_name: headscale
+    volumes:
+      - ./headscale/config:/etc/headscale
+      - ./headscale/data:/var/lib/headscale
+      - ./headscale/run:/var/run/headscale
+      - /dev/net/tun:/dev/net/tun
+    entrypoint: headscale serve
+    ports:
+      - "11003:11003"
+      - "11004:11004"
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    restart: unless-stopped
+    environment:
+      - HEADSCALE_SERVER_URL=http://headscale:11003
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    networks:
+      scale:
+        aliases:
+          - headscale
+
+  ip-derper:
+    image: "ip_derper:1.62.0"
+    container_name: ip-derper
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - DERP_ADDR=:33446
+      - DERP_HTTP_PORT=33480
+      # 部署前替换为 DERP 服务器公网 IP，并与 nginx/location/derp.conf 保持一致。
+      - DERP_HOST=1.1.1.1
+    ports:
+      - "33446:33446"
+      - "3478:3478/udp"
+      - "33480:33480"
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    networks:
+      scale:
+        aliases:
+          - ip-derper
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "8888:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/location:/etc/nginx/location:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/logs:/var/log/nginx
+    networks:
+      scale:
+        aliases:
+          - nginx
+
+  headscale-admin:
+    image: goodieshq/headscale-admin:latest
+    container_name: headscale-admin
+    restart: unless-stopped
+    networks:
+      scale:
+        aliases:
+          - headscale-admin
+    ports:
+      - "6666:80"
+    volumes:
+      - ./headscale-admin/Caddyfile:/etc/caddy/Caddyfile:ro
+
+
+  tailscale:
+    image: "tailscale/tailscale:latest"
+    container_name: tailscale
+    restart: always
+    command: sh -c "mkdir -p /var/run/tailscale && tailscaled --state=/var/lib/tailscale/tailscaled.state"
+    devices:
+      - /dev/net/tun
+    network_mode: host # 勿修改
+    privileged: true
+    volumes:
+      - '/data/service_data/tailscale:/var/lib' # 勿修改
+      - '/dev/net/tun:/dev/net/tun'
+      - '/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro'
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+networks:
+  scale:
+    external: true

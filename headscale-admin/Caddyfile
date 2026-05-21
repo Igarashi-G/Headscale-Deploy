@@ -1,0 +1,30 @@
+:80 {
+        @api path /api/v1/*
+        @preflight {
+                method OPTIONS
+                path /api/v1/*
+        }
+
+        # 浏览器预检请求直接在 headscale-admin 侧处理，避免转发到 Headscale 后被鉴权拦截
+        handle @preflight {
+                header Access-Control-Allow-Origin "{http.request.header.Origin}"
+                header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+                header Access-Control-Allow-Headers "Authorization, Content-Type"
+                header Access-Control-Max-Age "3600"
+                header Vary "Origin"
+                respond "" 204
+        }
+
+        # Headscale Admin 前端同源访问 /api/v1/*，由 Caddy 转发到 Docker 网络内的 headscale 服务
+        handle @api {
+                header Access-Control-Allow-Origin "{http.request.header.Origin}"
+                header Access-Control-Expose-Headers "*"
+                header Vary "Origin"
+                reverse_proxy http://headscale:11003
+        }
+
+        root * /app
+        encode gzip zstd
+        try_files {path}.html {path}
+        file_server
+}
